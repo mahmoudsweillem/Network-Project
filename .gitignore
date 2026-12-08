@@ -1,0 +1,19 @@
+# Dependencies (installed with npm install, never committed)
+node_modules/
+
+# Local data and logs
+*.log
+*.sqlite
+*.sqlite-journal
+*.db
+server/data/
+
+# Environment files may hold secrets
+.env
+.env.*
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

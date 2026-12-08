@@ -1,0 +1,5 @@
+# Keep line endings consistent between Windows and macOS/Linux teammates
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.pdf binary
