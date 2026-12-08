@@ -1,0 +1,224 @@
+<!doctype html>
+<!--
+  perf.html  -  performance measuring page, open at /tools/perf.html
+  Owner: Student 2 (measuring tool, used for all three metrics)
+
+  Works on both protocols (it reads /config). Two roles:
+    ECHO   (phone B, or every member of a group): answers every PERF message
+           with a PERFACK receipt straight back to the sender.
+    SENDER (phone A): sends N numbered PERF messages of a fixed size at a
+           fixed interval and times, on its own clock, how long each takes
+           until its receipt(s) come back = round-trip time (RTT).
+  RTT is measured on ONE device, so the phones' clocks never need to agree.
+  One-way latency ~ RTT / 2.
+
+  When a run ends, the CSV is uploaded to the laptop
+  (docs/performance/raw/<label>-<time>.csv) and can also be downloaded.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChatProto performance tool</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 12px; max-width: 680px; }
+  fieldset { margin: 8px 0; border: 1px solid #ccc; }
+  label { display: inline-block; margin: 4px 8px 4px 0; }
+  input, select, button { font: inherit; padding: 5px; }
+  input[type=number] { width: 6em; }
+  #status { font-weight: 600; }
+  table { border-collapse: collapse; margin-top: 8px; }
+  td, th { border: 1px solid #ccc; padding: 3px 8px; text-align: right; }
+  #log { white-space: pre-wrap; font-size: 0.85em; color: #555; max-height: 30vh; overflow-y: auto; }
+</style>
+</head>
+<body>
+<h3>ChatProto performance tool</h3>
+<p id="status">not connected</p>
+
+<fieldset>
+  <legend>1. Log in</legend>
+  <label>User <input id="user" placeholder="perf_a"></label>
+  <label>Password <input id="password" type="password" placeholder="if registration is on"></label>
+  <button id="connect">Connect</button>
+</fieldset>
+
+<fieldset>
+  <legend>2. Role</legend>
+  <label><input type="radio" name="role" value="echo" checked> Echo (receiver)</label>
+  <label><input type="radio" name="role" value="sender"> Sender</label>
+  <p id="echoInfo">Echo: answered <b id="echoed">0</b> PERF message(s).</p>
+</fieldset>
+
+<fieldset id="senderBox" hidden>
+  <legend>3. Run (sender)</legend>
+  <label>Label <input id="label" value="A-ws-near" title="e.g. A-ws-near, B-http-near, A-ws-far, group4, 1to1"></label><br>
+  <label>Send to <select id="kind"><option value="to">user</option><option value="group">group</option></select></label>
+  <input id="target" placeholder="perf_b or group id"><br>
+  <label>Receipts per message <input id="expected" type="number" value="1" min="1" title="1 for a user, (members - 1) for a group"></label>
+  <label>Messages <input id="count" type="number" value="30" min="1"></label>
+  <label>Every (ms) <input id="interval" type="number" value="500" min="20"></label>
+  <label>Size (chars) <input id="size" type="number" value="100" min="20"></label><br>
+  <label>Distance / notes <input id="notes" placeholder="e.g. 1 m from hotspot"></label><br>
+  <button id="start">Start run</button> <button id="download" disabled>Download CSV</button>
+  <table id="summary" hidden>
+    <tr><th>samples</th><th>lost</th><th>mean</th><th>median</th><th>p95</th><th>min</th><th>max</th></tr>
+    <tr id="summaryRow"></tr>
+  </table>
+  <p>RTT in ms. Lost = no receipt within 10 s.</p>
+</fieldset>
+<div id="log"></div>
+
+<script src="/tools/chatproto-client.js"></script>
+<script>
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  let chat = null;
+  let protocol = '?';
+  let echoed = 0;
+  let run = null; // the run in progress
+  let lastCsv = '';
+
+  function log(text) {
+    const line = document.createElement('div');
+    line.textContent = new Date().toLocaleTimeString() + '  ' + text;
+    $('log').prepend(line);
+  }
+
+  // Login contract (Student 4): POST /login {user,password} -> {token}; POST /register. 404 = no registration.
+  async function getToken(user, password) {
+    if (!password) return undefined;
+    const post = (p) => fetch(p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user, password }) });
+    let res = await post('/login');
+    if (res.status === 404) return undefined;
+    if (!res.ok) { await post('/register'); res = await post('/login'); }
+    if (!res.ok) throw new Error('login failed (' + res.status + ')');
+    return (await res.json()).token;
+  }
+
+  $('connect').onclick = async () => {
+    const user = $('user').value.trim();
+    if (!user) return;
+    if (chat) chat.stop();
+    try {
+      protocol = (await (await fetch('/config')).json()).protocol;
+      chat = new ChatProtoClient({ user, token: await getToken(user, $('password').value) });
+    } catch (err) { log(err.message); return; }
+    chat.on('status', (s) => { $('status').textContent = `${user} - ${s} - Protocol ${protocol === 'ws' ? 'A (WebSocket)' : 'B (HTTP)'}`; });
+    chat.on('error', (e) => log(`ERROR ${e.code}: ${e.message}`));
+    chat.on('message', onMessage);
+    await chat.start();
+  };
+
+  document.querySelectorAll('input[name=role]').forEach((r) => (r.onchange = () => {
+    const sender = document.querySelector('input[name=role]:checked').value === 'sender';
+    $('senderBox').hidden = !sender;
+    $('echoInfo').hidden = sender;
+  }));
+
+  // PERF|<runId>|<i>|xxxx...   ->   PERFACK|<runId>|<i>|<echo user>
+  function onMessage(m) {
+    const parts = m.body.split('|');
+    if (parts[0] === 'PERF' && document.querySelector('input[name=role]:checked').value === 'echo') {
+      chat.send({ to: m.from, body: `PERFACK|${parts[1]}|${parts[2]}|${chat.user}` });
+      $('echoed').textContent = ++echoed;
+    } else if (parts[0] === 'PERFACK' && run && parts[1] === run.id) {
+      const sample = run.samples[Number(parts[2]) - 1];
+      if (!sample || sample.receipts.has(parts[3])) return;
+      const rtt = performance.now() - sample.sentAt;
+      sample.receipts.set(parts[3], rtt);
+      if (sample.receipts.size === 1) sample.first = rtt;
+      if (sample.receipts.size >= run.expected) { sample.last = rtt; maybeFinish(); }
+    }
+  }
+
+  $('start').onclick = () => {
+    if (!chat || chat.status !== 'online') return log('connect first');
+    if (run) return log('a run is already in progress');
+    const kind = $('kind').value;
+    const target = $('target').value.trim();
+    if (!target) return log('enter who to send to');
+    run = {
+      id: Math.random().toString(36).slice(2, 8),
+      label: $('label').value.trim() || 'run',
+      kind, target,
+      expected: Number($('expected').value) || 1,
+      count: Number($('count').value) || 30,
+      interval: Number($('interval').value) || 500,
+      size: Number($('size').value) || 100,
+      notes: $('notes').value.replace(/[,\n]/g, ' '),
+      samples: [],
+      sent: 0,
+    };
+    $('start').disabled = true;
+    log(`run ${run.id}: ${run.count} x ${run.size} chars to ${kind} ${target}, every ${run.interval} ms`);
+    const r = run;
+    const timer = setInterval(() => {
+      if (run !== r) return clearInterval(timer); // already finished
+      if (r.sent >= r.count) {
+        clearInterval(timer);
+        r.deadline = setTimeout(() => { if (run === r) finish(); }, 10000); // last chance for receipts
+        return;
+      }
+      const i = ++r.sent;
+      let body = `PERF|${r.id}|${i}|`;
+      body += 'x'.repeat(Math.max(0, r.size - body.length));
+      r.samples.push({ i, sentAt: performance.now(), sentEpoch: Date.now(), receipts: new Map(), first: null, last: null });
+      chat.send({ [kind]: target, body });
+    }, r.interval);
+  };
+
+  function maybeFinish() {
+    if (run && run.sent >= run.count && run.samples.every((s) => s.last !== null)) finish();
+  }
+
+  function stats(values) {
+    const v = [...values].sort((a, b) => a - b);
+    if (!v.length) return null;
+    const q = (p) => v[Math.min(v.length - 1, Math.ceil(p * v.length) - 1)];
+    const mean = v.reduce((a, b) => a + b, 0) / v.length;
+    return { n: v.length, mean, median: q(0.5), p95: q(0.95), min: v[0], max: v[v.length - 1] };
+  }
+
+  async function finish() {
+    if (!run) return;
+    clearTimeout(run.deadline);
+    const r = run;
+    run = null;
+    $('start').disabled = false;
+
+    const rows = ['label,protocol,sample,size_chars,target_kind,target,expected_receipts,receipts,rtt_first_ms,rtt_last_ms,sent_epoch_ms,notes'];
+    for (const s of r.samples) {
+      rows.push([r.label, protocol, s.i, r.size, r.kind, r.target, r.expected, s.receipts.size,
+        s.first === null ? '' : s.first.toFixed(1), s.last === null ? '' : s.last.toFixed(1), s.sentEpoch, r.notes].join(','));
+    }
+    lastCsv = rows.join('\n') + '\n';
+    $('download').disabled = false;
+
+    const st = stats(r.samples.filter((s) => s.last !== null).map((s) => s.last));
+    const lost = r.samples.filter((s) => s.last === null).length;
+    $('summary').hidden = false;
+    $('summaryRow').innerHTML = '';
+    for (const value of st ? [st.n, lost, st.mean, st.median, st.p95, st.min, st.max] : [0, lost, '-', '-', '-', '-', '-']) {
+      const td = document.createElement('td');
+      td.textContent = typeof value === 'number' && !Number.isInteger(value) ? value.toFixed(1) : value;
+      $('summaryRow').appendChild(td);
+    }
+    try {
+      const res = await fetch('/perf/results?label=' + encodeURIComponent(r.label), { method: 'POST', body: lastCsv });
+      const out = await res.json();
+      log(res.ok ? 'saved on the laptop: ' + out.file : 'upload failed: ' + out.error);
+    } catch (err) {
+      log('upload failed (' + err.message + '): use Download CSV');
+    }
+  }
+
+  $('download').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([lastCsv], { type: 'text/csv' }));
+    a.download = 'perf-results.csv';
+    a.click();
+  };
+</script>
+</body>
+</html>
