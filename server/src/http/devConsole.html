@@ -1,0 +1,114 @@
+<!doctype html>
+<!--
+  devConsole.html  -  developer test page for Protocol A, served at /dev
+  Owner: Student 1
+
+  NOT the real chat client (that is Student 3's client/ folder). This bare page lets
+  Student 1 test the server from real phones before the client exists: connect,
+  send, receive, airplane-mode reconnect, numbered bursts, special characters.
+  It also shows the minimum a client must do: HELLO -> SYNC -> MSG with an id
+  -> wait for ACK -> re-send if no ACK -> drop duplicate ids -> reconnect.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Protocol A test page</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 12px; max-width: 640px; }
+  input, textarea, button { font: inherit; padding: 6px; margin: 2px 0; }
+  textarea { width: 100%; box-sizing: border-box; }
+  #status { font-weight: 600; }
+  #log { border: 1px solid #ccc; padding: 6px; height: 45vh; overflow-y: auto; }
+  .line { white-space: pre-wrap; border-bottom: 1px solid #eee; padding: 2px 0; } /* keeps \n and spaces */
+  .sys { color: #777; font-size: 0.85em; }
+</style>
+</head>
+<body>
+<p id="status">disconnected</p>
+<input id="user" placeholder="your username"> <button id="connect">Connect</button>
+<br><input id="to" placeholder="send to (username)">
+<textarea id="body" rows="3" placeholder="message (Enter = new line)"></textarea>
+<button id="send">Send</button> <button id="burst">Send 1..10</button> <button id="special">Send TA test text</button>
+<div id="log"></div>
+<script>
+  'use strict';
+  let ws = null;
+  let user = '';
+  let lastSeq = 0;                 // highest seq received: sent in SYNC after reconnect
+  const seen = new Set();          // ids already shown -> no duplicates on screen
+  const pending = new Map();       // id -> envelope waiting for ACK
+  let retryDelay = 500;
+
+  const $ = (id) => document.getElementById(id);
+  function show(text, cls) {
+    const div = document.createElement('div');
+    div.className = 'line ' + (cls || '');
+    div.textContent = text;        // textContent, never innerHTML: shows text exactly as typed
+    $('log').appendChild(div);
+    $('log').scrollTop = $('log').scrollHeight;
+  }
+
+  // crypto.randomUUID() only exists on HTTPS/localhost; getRandomValues works on plain http.
+  function newId() {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  function send(env) {
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ v: 1, ...env }));
+  }
+
+  function connect() {
+    if (!user) return;
+    const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
+    const sock = new WebSocket(`${scheme}://${location.host}/ws`);   // same host as the page: no typed IP
+    ws = sock;
+    $('status').textContent = 'connecting...';
+    ws.onopen = () => {
+      retryDelay = 500;
+      $('status').textContent = 'connected as ' + user;
+      send({ type: 'HELLO', user });
+      send({ type: 'SYNC', lastSeq });                       // get what we missed while offline
+      for (const env of pending.values()) send(env);        // re-send un-ACKed messages (same id)
+    };
+    ws.onmessage = (event) => {
+      const env = JSON.parse(event.data);
+      if (env.type === 'ACK') {
+        pending.delete(env.id);
+        show(`ACK ${env.id.slice(0, 6)} seq=${env.seq}`, 'sys');
+      } else if (env.type === 'DELIVER') {
+        lastSeq = Math.max(lastSeq, env.seq);
+        if (seen.has(env.id)) return;                        // duplicate: ignore
+        seen.add(env.id);
+        show(`${env.from} -> ${env.to || '#' + env.group} [seq ${env.seq}]:\n${env.body}`);
+      } else if (env.type === 'ERROR') {
+        show(`ERROR ${env.code}: ${env.message}`, 'sys');
+      }
+    };
+    ws.onclose = () => {
+      if (ws !== sock) return;                               // an older socket: ignore
+      $('status').textContent = 'disconnected - retrying';
+      setTimeout(connect, retryDelay);
+      retryDelay = Math.min(retryDelay * 2, 2000);          // back-off, max 2 s
+    };
+  }
+
+  function sendChat(body) {
+    const to = $('to').value.trim();
+    if (!to || !body) return;
+    const env = { type: 'MSG', id: newId(), to, ts: Date.now(), body };
+    pending.set(env.id, env);
+    seen.add(env.id);
+    show(`me -> ${to}:\n${body}`);
+    send(env);
+  }
+
+  $('connect').onclick = () => { user = $('user').value.trim(); if (ws) ws.close(); else connect(); };
+  $('send').onclick = () => { sendChat($('body').value); $('body').value = ''; };
+  $('burst').onclick = () => { for (let i = 1; i <= 10; i++) sendChat(String(i)); };
+  $('special').onclick = () => sendChat('مرحبا "quotes" {braces} |pipe| \\backslash \\n \\t\nsecond line\tafter a real tab');
+  window.addEventListener('online', () => { if (ws && ws.readyState === WebSocket.CLOSED) connect(); });
+</script>
+</body>
+</html>
