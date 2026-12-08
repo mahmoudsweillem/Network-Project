@@ -1,0 +1,21 @@
+{
+  "name": "csen503-chat-server",
+  "version": "1.0.0",
+  "description": "CSEN 503 real-time client-server messaging system - server",
+  "main": "src/index.js",
+  "private": true,
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/index.js",
+    "start:ws": "node --disable-warning=ExperimentalWarning src/index.js --protocol=ws",
+    "start:http": "node --disable-warning=ExperimentalWarning src/index.js --protocol=http",
+    "start:open": "node --disable-warning=ExperimentalWarning src/index.js --open-auth=true",
+    "test": "node --disable-warning=ExperimentalWarning --test"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "dependencies": {
+    "qrcode-terminal": "^0.12.0",
+    "ws": "^8.18.0"
+  }
+}
