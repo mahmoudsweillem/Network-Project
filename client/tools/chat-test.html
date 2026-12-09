@@ -1,0 +1,84 @@
+<!doctype html>
+<!--
+  chat-test.html  -  manual test page for BOTH protocols, open at /tools/chat-test.html
+  Owner: Student 2
+
+  Uses chatproto-client.js, so it follows whatever protocol the server was
+  started with (/config). Used to try the TA's steps on real phones before
+  Student 3's app is ready: numbered bursts, the special-character text, airplane
+  mode, closing the tab.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChatProto test chat</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 12px; max-width: 640px; }
+  input, textarea, button { font: inherit; padding: 6px; margin: 2px 0; }
+  textarea { width: 100%; box-sizing: border-box; }
+  #status { font-weight: 600; }
+  #log { border: 1px solid #ccc; padding: 6px; height: 45vh; overflow-y: auto; }
+  .line { white-space: pre-wrap; border-bottom: 1px solid #eee; padding: 2px 0; }
+  .sys { color: #777; font-size: 0.85em; }
+</style>
+</head>
+<body>
+<p id="status">not connected</p>
+<input id="user" placeholder="your username"> <input id="password" type="password" placeholder="password (if registration is on)">
+<button id="connect">Connect</button><br>
+<input id="to" placeholder="send to (username)">
+<textarea id="body" rows="3" placeholder="message"></textarea>
+<button id="send">Send</button> <button id="burst">Send 1..10</button> <button id="special">Send TA test text</button>
+<div id="log"></div>
+<script src="/tools/chatproto-client.js"></script>
+<script>
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  let chat = null;
+
+  function show(text, cls) {
+    const div = document.createElement('div');
+    div.className = 'line ' + (cls || '');
+    div.textContent = text; // never innerHTML
+    $('log').appendChild(div);
+    $('log').scrollTop = $('log').scrollHeight;
+  }
+
+  async function getToken(user, password) {
+    if (!password) return undefined;
+    const post = (p) => fetch(p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user, password }) });
+    let res = await post('/login');
+    if (res.status === 404) return undefined;
+    if (!res.ok) { await post('/register'); res = await post('/login'); }
+    if (!res.ok) throw new Error('login failed (' + res.status + ')');
+    return (await res.json()).token;
+  }
+
+  $('connect').onclick = async () => {
+    const user = $('user').value.trim();
+    if (!user) return;
+    if (chat) chat.stop();
+    $('log').textContent = '';
+    try {
+      chat = new ChatProtoClient({ user, token: await getToken(user, $('password').value) });
+    } catch (err) { show(err.message, 'sys'); return; }
+    chat.on('status', (s) => { $('status').textContent = `${user}: ${s} (Protocol ${chat.protocol === 'ws' ? 'A' : 'B'})`; });
+    chat.on('message', (m) => show(`${m.from} -> ${m.to || '#' + m.group} [seq ${m.seq}]:\n${m.body}`));
+    chat.on('ack', (a) => show(`ACK seq ${a.seq}`, 'sys'));
+    chat.on('error', (e) => show(`ERROR ${e.code}: ${e.message}`, 'sys'));
+    await chat.start();
+  };
+
+  function send(body) {
+    const to = $('to').value.trim();
+    if (!chat || !to || !body) return;
+    chat.send({ to, body });
+    show(`me -> ${to}:\n${body}`);
+  }
+  $('send').onclick = () => { send($('body').value); $('body').value = ''; };
+  $('burst').onclick = () => { for (let i = 1; i <= 10; i++) send(String(i)); };
+  $('special').onclick = () => send('مرحبا "quotes" {braces} |pipe| \\backslash \\n \\t\nsecond line\tafter a real tab');
+</script>
+</body>
+</html>
