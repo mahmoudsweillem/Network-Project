@@ -201,7 +201,7 @@ test('perf results upload is saved as a CSV', async () => {
   const name = path.basename(file);
   assert.ok(name.startsWith('___evil-'), name); // "../" was neutralised
   assert.ok(name.endsWith('.csv'));
-  assert.equal(path.dirname(file), server.ctx.config.perfDir); // stayed in the results folder
+  assert.equal(path.resolve(path.dirname(file)), path.resolve(server.ctx.config.perfDir)); // stayed in the results folder
 });
 
 test('the same client library works over Protocol A (WebSocket)', async () => {
