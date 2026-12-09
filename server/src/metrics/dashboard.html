@@ -1,0 +1,155 @@
+<!doctype html>
+<!--
+  dashboard.html  -  live server metrics, open http://localhost:3000/dashboard on the laptop
+  Owner: Student 3
+
+  Updates itself every second (and instantly when a phone joins or leaves)
+  through Server-Sent Events from /metrics/stream. No reload needed.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat server - live metrics</title>
+<style>
+  :root { --ink: #16202a; --muted: #5f6b76; --line: #dde3e8; --accent: #1a73e8; --good: #1e8e3e; --bad: #c5221f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: var(--ink); background: #f6f8fa; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; background: #fff; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 18px; margin: 0; }
+  #live { font-size: 13px; color: var(--muted); }
+  #live.on::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--good); margin-right: 6px; }
+  #live.off::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); margin-right: 6px; }
+  main { display: grid; grid-template-columns: 1fr 280px; gap: 16px; padding: 16px 20px; max-width: 1200px; margin: 0 auto; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+  .tile, .panel { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .tile .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+  .tile .value { font-size: 32px; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .tile .unit { font-size: 14px; color: var(--muted); font-weight: 400; }
+  .tile.main { border-color: var(--accent); }
+  .tile.flash { animation: flash .6s; }
+  @keyframes flash { from { background: #e8f0fe; } to { background: #fff; } }
+  .panel h2 { font-size: 13px; margin: 0 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+  #chart { width: 100%; height: 140px; display: block; }
+  #users { list-style: none; padding: 0; margin: 0; }
+  #users li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+  #users li::before { content: '●'; color: var(--good); margin-right: 8px; }
+  #qr { width: 100%; max-width: 240px; display: block; margin: 0 auto; }
+  #url { font-size: 18px; font-weight: 650; text-align: center; word-break: break-all; margin-top: 8px; }
+  .side { display: grid; gap: 16px; align-content: start; }
+  .wide { grid-column: 1 / -1; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td { padding: 4px 0; border-bottom: 1px solid var(--line); }
+  td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Chat server <span id="protocol"></span></h1>
+  <span id="live" class="off">connecting…</span>
+</header>
+<main>
+  <section>
+    <div class="tiles">
+      <div class="tile main" id="t-conn"><div class="label">Active connections</div><div class="value" id="conn">–</div></div>
+      <div class="tile"><div class="label">Online users</div><div class="value" id="online">–</div></div>
+      <div class="tile"><div class="label">Throughput</div><div class="value"><span id="mps">–</span> <span class="unit">msg/s</span></div></div>
+      <div class="tile"><div class="label">Traffic in / out</div><div class="value"><span id="kbps">–</span> <span class="unit">KB/s</span></div></div>
+      <div class="tile"><div class="label">Avg network RTT</div><div class="value"><span id="rtt">–</span> <span class="unit">ms</span></div></div>
+      <div class="tile"><div class="label">Avg server delay</div><div class="value"><span id="delay">–</span> <span class="unit">ms</span></div></div>
+    </div>
+    <div class="panel" style="margin-top:12px">
+      <h2>Messages per second, last 60 s</h2>
+      <svg id="chart" viewBox="0 0 600 140" preserveAspectRatio="none"></svg>
+    </div>
+    <div class="panel" style="margin-top:12px">
+      <h2>Totals since start</h2>
+      <table>
+        <tr><td>Messages accepted</td><td id="tot-msg">–</td></tr>
+        <tr><td>Deliveries pushed to phones</td><td id="tot-del">–</td></tr>
+        <tr><td>Connections opened / closed</td><td id="tot-conn">–</td></tr>
+        <tr><td>Data received / sent</td><td id="tot-bytes">–</td></tr>
+        <tr><td>Uptime</td><td id="uptime">–</td></tr>
+      </table>
+    </div>
+  </section>
+  <aside class="side">
+    <div class="panel">
+      <h2>Scan to join</h2>
+      <img id="qr" src="/join.svg" alt="QR code with the chat address">
+      <div id="url">–</div>
+    </div>
+    <div class="panel">
+      <h2>Who is online</h2>
+      <ul id="users"></ul>
+    </div>
+  </aside>
+</main>
+<script>
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const fmtBytes = (b) => (b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(2) + ' MB');
+  let lastConn = null;
+
+  function drawChart(values) {
+    const svg = $('chart');
+    const max = Math.max(1, ...values);
+    const w = 600 / Math.max(1, values.length);
+    svg.textContent = '';
+    values.forEach((v, i) => {
+      const h = (v / max) * 120;
+      const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      r.setAttribute('x', i * w + 1);
+      r.setAttribute('y', 130 - h);
+      r.setAttribute('width', Math.max(1, w - 2));
+      r.setAttribute('height', h);
+      r.setAttribute('fill', '#1a73e8');
+      svg.appendChild(r);
+    });
+    const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    label.setAttribute('x', 4);
+    label.setAttribute('y', 12);
+    label.setAttribute('font-size', 11);
+    label.setAttribute('fill', '#5f6b76');
+    label.textContent = 'max ' + max;
+    svg.appendChild(label);
+  }
+
+  function render(m) {
+    $('protocol').textContent = m.protocol === 'ws' ? '· Protocol A (WebSocket)' : '· Protocol B (HTTP long-polling)';
+    if (lastConn !== null && lastConn !== m.activeConnections) {
+      $('t-conn').classList.remove('flash');
+      void $('t-conn').offsetWidth; // restart the animation
+      $('t-conn').classList.add('flash');
+    }
+    lastConn = m.activeConnections;
+    $('conn').textContent = m.activeConnections;
+    $('online').textContent = m.onlineUsers.length;
+    $('mps').textContent = m.messagesPerSec;
+    $('kbps').textContent = (m.bytesInPerSec / 1024).toFixed(1) + ' / ' + (m.bytesOutPerSec / 1024).toFixed(1);
+    $('rtt').textContent = m.avgRttMs === null ? (m.protocol === 'ws' ? '–' : 'n/a') : m.avgRttMs;
+    $('delay').textContent = m.avgServerDelayMs === null ? '–' : m.avgServerDelayMs;
+    $('tot-msg').textContent = m.totals.messages;
+    $('tot-del').textContent = m.totals.deliveries;
+    $('tot-conn').textContent = m.totals.connectionsOpened + ' / ' + m.totals.connectionsClosed;
+    $('tot-bytes').textContent = fmtBytes(m.totals.bytesIn) + ' / ' + fmtBytes(m.totals.bytesOut);
+    $('uptime').textContent = Math.floor(m.uptimeSec / 60) + ' min ' + (m.uptimeSec % 60) + ' s';
+    $('url').textContent = m.joinUrls[0] || 'not on a network';
+    const ul = $('users');
+    ul.textContent = '';
+    for (const u of m.onlineUsers) {
+      const li = document.createElement('li');
+      li.textContent = u; // textContent: names are shown, never run as HTML
+      ul.appendChild(li);
+    }
+    drawChart(m.history);
+  }
+
+  const stream = new EventSource('/metrics/stream');
+  stream.onopen = () => { $('live').className = 'on'; $('live').textContent = 'live'; };
+  stream.onerror = () => { $('live').className = 'off'; $('live').textContent = 'reconnecting…'; };
+  stream.onmessage = (e) => render(JSON.parse(e.data));
+</script>
+</body>
+</html>
