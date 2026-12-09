@@ -1,0 +1,72 @@
+<!doctype html>
+<!--
+  index.html  -  the chat web app (opened by every phone)
+  Owner: Student 3 (client app)
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a73e8">
+<title>Chat</title>
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+
+<!-- Screen 1: log in / register -->
+<section id="login" class="login" hidden>
+  <form id="login-form" class="login-card" autocomplete="on">
+    <h1>Chat</h1>
+    <p id="login-note" class="note"></p>
+    <label>Username <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+    <label id="password-row">Password <input id="password" name="password" type="password" autocomplete="current-password"></label>
+    <p id="login-error" class="error" role="alert"></p>
+    <button type="submit" class="primary">Log in</button>
+    <button type="button" id="register">Create account</button>
+  </form>
+</section>
+
+<!-- Screen 2: chats -->
+<div id="app" class="app" hidden>
+  <aside class="sidebar">
+    <header class="bar">
+      <div>
+        <div id="me" class="me"></div>
+        <div id="status" class="status idle">starting</div>
+      </div>
+      <button id="logout" type="button" class="link">Log out</button>
+    </header>
+    <form id="new-chat" class="new-chat">
+      <input id="new-chat-name" list="people" placeholder="Chat with… (username)" autocapitalize="none" spellcheck="false">
+      <datalist id="people"></datalist>
+      <button type="submit">Open</button>
+    </form>
+    <button id="new-group" type="button" class="new-group">+ New group</button>
+    <nav id="conversations" class="conversations" aria-label="Chats"></nav>
+  </aside>
+
+  <main class="chat">
+    <header class="bar chat-bar">
+      <button id="back" type="button" class="back" aria-label="Back to chats">‹</button>
+      <div>
+        <div id="chat-title" class="chat-title">Pick a chat</div>
+        <div id="chat-subtitle" class="chat-subtitle"></div>
+      </div>
+    </header>
+    <div id="messages" class="messages" aria-live="polite"></div>
+    <form id="composer" class="composer">
+      <textarea id="composer-text" rows="1" placeholder="Message" aria-label="Message"></textarea>
+      <button type="submit" class="primary" aria-label="Send">Send</button>
+    </form>
+  </main>
+</div>
+
+<!-- Student 2: ChatProto client (both protocols) · Student 3: model, UI, app · Student 4: accounts, groups -->
+<script src="/tools/chatproto-client.js"></script>
+<script src="/js/chatStore.js"></script>
+<script src="/js/ui.js"></script>
+<script src="/js/account.js"></script>
+<script src="/js/groups.js"></script>
+<script src="/js/app.js"></script>
+</body>
+</html>

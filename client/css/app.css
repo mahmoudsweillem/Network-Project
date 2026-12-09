@@ -1,0 +1,96 @@
+/*
+ * app.css  -  layout and look of the chat app
+ * Owner: Student 3 (client app)
+ *
+ * Mobile first: on a phone the chat list and the open chat are two screens
+ * (body.chat-open switches between them). From 760 px wide they sit side by side.
+ */
+:root {
+  --ink: #111b21;
+  --muted: #667781;
+  --line: #e2e6e9;
+  --bg: #f0f2f5;
+  --accent: #1a73e8;
+  --mine: #d9fdd3;
+  --theirs: #ffffff;
+  --good: #1e8e3e;
+  --warn: #e37400;
+  --bad: #c5221f;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Arabic', sans-serif; color: var(--ink); background: var(--bg); }
+button, input, textarea { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+/* ---- Login ---- */
+.login { min-height: 100%; display: grid; place-items: center; padding: 16px; }
+.login-card { width: min(100%, 360px); background: #fff; border-radius: 14px; padding: 24px; display: grid; gap: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.login-card h1 { margin: 0; font-size: 24px; }
+.login-card label { display: grid; gap: 4px; font-size: 14px; color: var(--muted); }
+.login-card input { padding: 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); }
+.login-card button { padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
+.note { margin: 0; font-size: 14px; color: var(--muted); }
+.error { margin: 0; min-height: 1.2em; color: var(--bad); font-size: 14px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* ---- Layout ---- */
+.app { height: 100%; display: grid; grid-template-columns: 1fr; }
+.sidebar, .chat { height: 100%; min-height: 0; display: flex; flex-direction: column; background: #fff; }
+.chat { display: none; background: var(--bg); }
+body.chat-open .sidebar { display: none; }
+body.chat-open .chat { display: flex; }
+@media (min-width: 760px) {
+  .app { grid-template-columns: 340px 1fr; }
+  .sidebar { display: flex !important; border-right: 1px solid var(--line); }
+  .chat { display: flex; }
+  .back { display: none; }
+}
+
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; background: #fff; border-bottom: 1px solid var(--line); min-height: 58px; }
+.me { font-weight: 650; }
+.status { font-size: 12px; color: var(--muted); }
+.status::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--muted); vertical-align: 1px; }
+.status.online::before { background: var(--good); }
+.status.connecting::before, .status.offline::before { background: var(--warn); }
+.link { background: none; border: none; color: var(--accent); padding: 6px; }
+
+.new-chat { display: flex; gap: 6px; padding: 10px 14px 0; }
+.new-chat input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 18px; background: var(--bg); }
+.new-chat button, .new-group { padding: 8px 12px; border-radius: 18px; border: 1px solid var(--line); background: #fff; }
+.new-group { margin: 8px 14px; text-align: left; color: var(--accent); }
+
+/* ---- Chat list ---- */
+.conversations { overflow-y: auto; flex: 1; }
+.conv { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: none; border-bottom: 1px solid var(--line); background: #fff; text-align: left; }
+.conv.active { background: #eef3fd; }
+.avatar { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: #dfe5ea; font-weight: 650; }
+.avatar.group { background: #d2e3fc; color: var(--accent); }
+.conv-text { flex: 1; min-width: 0; display: grid; }
+.conv-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conv-preview { font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badge { flex: none; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--good); color: #fff; font-size: 12px; display: grid; place-items: center; }
+.empty { color: var(--muted); text-align: center; padding: 24px; }
+
+/* ---- Open chat ---- */
+.chat-bar { justify-content: flex-start; }
+.back { font-size: 28px; line-height: 1; background: none; border: none; padding: 0 8px 4px 0; color: var(--accent); }
+.chat-title { font-weight: 650; }
+.chat-subtitle { font-size: 12px; color: var(--muted); }
+.messages { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.msg { max-width: min(80%, 520px); padding: 6px 10px 4px; border-radius: 10px; box-shadow: 0 1px 1px rgba(0,0,0,.06); }
+.msg.mine { align-self: flex-end; background: var(--mine); }
+.msg.theirs { align-self: flex-start; background: var(--theirs); }
+.msg.failed { border: 1px solid var(--bad); }
+.msg .sender { font-size: 12px; font-weight: 650; color: var(--accent); }
+/* pre-wrap keeps line breaks, tabs and spaces exactly as typed. The bubble stays
+   left-to-right so mixed Arabic/English text keeps the order it was typed in;
+   Arabic words themselves still render right-to-left. */
+.msg .body { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+.msg .meta { font-size: 11px; color: var(--muted); text-align: right; margin-top: 2px; }
+
+.composer { display: flex; gap: 8px; padding: 8px; background: #fff; border-top: 1px solid var(--line); padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+.composer textarea { flex: 1; resize: none; max-height: 30vh; min-height: 40px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 20px; field-sizing: content; }
+.composer button { border-radius: 20px; padding: 0 16px; border: none; }
+
+.toast { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); background: #323232; color: #fff; padding: 10px 16px; border-radius: 8px; z-index: 60; max-width: 90vw; }
