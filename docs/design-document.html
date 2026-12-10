@@ -1,0 +1,146 @@
+<!doctype html>
+<!--
+  design-document.html  -  source of docs/design-document.pdf
+  Owner: Student 4 (PDF editor). Content from every member's docs/pdf-sections/*.md.
+
+  Make the PDF: open this file in Chrome -> Ctrl+P (Cmd+P) -> Destination "Save as PDF",
+  Paper A4, Margins "Default", Scale 100 -> save as docs/design-document.pdf.
+  Rules checked by the TA: max 3 pages, single-spaced, 11-12 pt, PDF, sections + bullets.
+  Fill every cell marked TO FILL from the performance CSVs (docs/performance/metricN.md).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CSEN 503 Real-Time Messaging System - Design Document</title>
+<style>
+  @page { size: A4; margin: 15mm 15mm 14mm; }
+  html { font-family: Calibri, Carlito, Arial, Helvetica, sans-serif; font-size: 11pt; line-height: 1.15; color: #000; }
+  body { margin: 0; }
+  h1 { font-size: 15pt; margin: 0 0 2pt; }
+  .sub { font-size: 11pt; color: #333; margin: 0 0 6pt; }
+  h2 { font-size: 12pt; margin: 7pt 0 2pt; padding-bottom: 1pt; border-bottom: 1px solid #999; }
+  h3 { font-size: 11pt; margin: 4pt 0 1pt; }
+  ul { margin: 0 0 2pt; padding-left: 15pt; }
+  li { margin: 0; }
+  ul ul { margin: 0; }
+  p { margin: 0 0 2pt; }
+  code { font-family: Consolas, 'Courier New', monospace; font-size: 10.5pt; }
+  table { border-collapse: collapse; margin: 2pt 0 3pt; font-size: 11pt; }
+  th, td { border: 1px solid #888; padding: 1pt 5pt; text-align: left; }
+  th { background: #eee; }
+  td.num { text-align: right; }
+  .fill { background: #fff3a0; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12pt; }
+  @media print { #performance { break-before: page; } }
+</style>
+</head>
+<body>
+
+<h1>Real-Time Client-Server Messaging System — Design Document</h1>
+<p class="sub">CSEN 503 Computer Networks · Winter 2026</p>
+<p class="sub">Team roster: <span class="fill">full names pending</span> · Repository: <a href="https://github.com/mahmoudsweillem/Network-Project">mahmoudsweillem/Network-Project</a></p>
+
+<h2>1. Overview</h2>
+<ul>
+  <li>One laptop runs a Node.js server; each phone opens a mobile web app on the same Wi-Fi / hotspot. No app install.</li>
+  <li>Our application-layer protocol <b>ChatProto</b> (JSON envelopes) runs over two transports: <b>Protocol A</b> = WebSocket, <b>Protocol B</b> = HTTP long-polling (chosen at start-up).</li>
+  <li>Additional features: <b>registration + persistent storage</b> (SQLite) and <b>group chat</b>. Live metrics dashboard for the server.</li>
+</ul>
+
+<h2>2. Network and link layer</h2>
+<ul>
+  <li>All devices join one Wi-Fi network / phone hotspot and share a private IPv4 subnet; no routing or port forwarding is needed.</li>
+  <li>The server listens on <code>0.0.0.0:3000</code> (every interface) and prints its LAN address and a QR code; phones scan it to join.</li>
+  <li>Page, WebSocket, HTTP polls and metrics share one port; the app builds its socket URL from the page address, so no phone edits anything.</li>
+  <li>Before the demo we check that the hotspot does not isolate clients (some block device-to-device traffic).</li>
+</ul>
+
+<h2>3. Transport layer</h2>
+<ul>
+  <li><b>TCP under both protocols:</b> chat needs every message in order; browsers cannot open raw UDP sockets.</li>
+  <li><b>Concurrency:</b> Node's event loop handles connection I/O. An idle socket does not hold up other sockets. Envelopes from each connection are processed in order, and accepted writes are serialized.</li>
+  <li><b>Dead connections:</b> airplane mode sends no FIN, so the server pings every 2 s and drops a connection silent for &gt; 6 s (leaves the active count within 8 s). Each socket has its own error handling; one failure never affects other clients.</li>
+</ul>
+
+<h2>4. Application layer: ChatProto</h2>
+<ul>
+  <li><b>Format:</b> one UTF-8 JSON object. <code>v</code> is the version (1), <code>type</code> selects the envelope, <code>id</code> is the client-generated message ID, and <code>seq</code> orders stored messages. <code>from</code> is the sender. <code>to</code> names a user and <code>group</code> identifies a group. <code>ts</code> records send time in epoch milliseconds, and <code>body</code> is preserved as typed.</li>
+  <li><b>Types:</b> <code>HELLO {user, token}</code> authenticates and <code>WELCOME</code> confirms the session. <code>MSG</code> sends chat text, <code>ACK {id, seq}</code> confirms storage, and <code>DELIVER</code> carries live or replayed messages. <code>SYNC {lastSeq}</code> requests newer messages. <code>PING/PONG</code> checks liveness. <code>ERROR {code, message, refId?}</code> identifies a rejected request.</li>
+  <li><b>Rules:</b> HELLO first, then SYNC; the server stores a message, then ACKs; un-ACKed messages are re-sent with the same id; repeated ids are ACKed but never delivered twice; <code>from</code> is set by the server from the connection; a message goes only to the recipient's devices (and the sender's other devices).</li>
+</ul>
+<div class="two">
+<div>
+<h3>Protocol A — ChatProto over WebSocket</h3>
+<ul>
+  <li>HTTP <code>GET /ws</code> + <code>Upgrade: websocket</code> → <code>101</code>; one TCP connection, full duplex.</li>
+  <li>One envelope per WebSocket text message; the WebSocket layer preserves message boundaries.</li>
+  <li>Real server push: a DELIVER frame is written as soon as the message is stored.</li>
+  <li>Liveness: ping/pong frames every 2 s.</li>
+</ul>
+</div>
+<div>
+<h3>Protocol B — ChatProto over HTTP long-polling</h3>
+<ul>
+  <li><code>POST /http/open</code> returns a session ID. <code>POST /http/send?sid=S</code> carries one envelope. <code>GET /http/poll?sid=S&amp;ack=N</code> waits up to 4 s and returns <code>{last, envelopes}</code>.</li>
+  <li>Queued envelopes are numbered and deleted only after the next poll acknowledges them, so a lost answer is re-sent.</li>
+  <li>Hold 4 s &lt; timeout 6 s; an expired session gets <code>410</code>, and the client reconnects and SYNCs.</li>
+</ul>
+</div>
+</div>
+<p><b>Difference:</b> A keeps one persistent full-duplex connection with a 2–14-byte frame header per message and real push. B sends a new HTTP request with full headers for every send and every poll; push is simulated by the held poll, which the phone must reopen after each answer. Idle cost: ping frames (A) vs one request every 4 s per phone (B). The envelopes and rules are identical, so metric 1 isolates the transport.</p>
+
+<h2>5. Reliability: no loss, no duplication, offline sync</h2>
+<ul>
+  <li><b>Sequence numbers:</b> each stored message gets the next global <code>seq</code>; one message is accepted at a time, so simultaneous senders never share a seq.</li>
+  <li><b>Store, then ACK:</b> the message is committed to disk before the ACK; the client keeps every message until its ACK and re-sends it after reconnecting.</li>
+  <li><b>No duplicates:</b> the server answers a known id with the same ACK and delivers nothing new; the client ignores DELIVER ids it already shows.</li>
+  <li><b>Catch-up without refresh:</b> the client reconnects by itself (back-off 250 ms → 2 s, and immediately on the browser <code>online</code> event), sends <code>SYNC {lastSeq}</code>, and receives exactly what it missed, in order.</li>
+</ul>
+
+<h2>6. Additional features</h2>
+<h3>Feature 1: Registration and persistent storage</h3>
+<ul>
+  <li><b>What:</b> register and log in with a password; accounts, groups and all messages live in SQLite, so history is available on any device and survives a server restart.</li>
+  <li><b>How:</b> passwords hashed with scrypt (random salt per user; the password is never stored). Login returns a random 256-bit token sent in HELLO. <b>Design decision:</b> each message is committed (WAL, <code>synchronous=FULL</code>) before its ACK, so an ACK means "on disk". A new device starts with <code>SYNC {lastSeq: 0}</code> and gets the full history.</li>
+  <li><b>Known limits:</b> tokens do not expire; no password reset; plain HTTP on the LAN (no TLS); SQLite allows one writer at a time.</li>
+</ul>
+<h3>Feature 2: Group chat</h3>
+<ul>
+  <li><b>What:</b> create a group with a name and members; each group is its own chat log.</li>
+  <li><b>How:</b> a group message is a normal <code>MSG</code> with <code>group</code> instead of <code>to</code>; only members may send. <b>Design decision:</b> stored once, with one recipient row per member, so each member receives it live or through its own SYNC cursor (an offline member gets each missed message exactly once). Messages carrying <code>group</code> are always filed under the group's log, never in one-to-one chats.</li>
+  <li><b>Known limits:</b> members cannot be changed after creation; no group admin.</li>
+</ul>
+
+<h2>7. Client app and server metrics</h2>
+<ul>
+  <li><b>App:</b> one chat log per person and per group; text shown with <code>textContent</code> + <code>pre-wrap</code> (exactly as typed); per-message status pending → ✓ (ACK); connection indicator; on phones, list and chat are two screens.</li>
+  <li><b>Metrics dashboard</b> (<code>/dashboard</code>): active connections, online users, throughput (messages/s, KB/s in/out), average network RTT (ping/pong), average server delay, totals and a 60 s chart. Pushed every second and instantly on connect/disconnect with Server-Sent Events; fed by the core's event bus, so measuring never slows routing.</li>
+</ul>
+
+<h2 id="performance">8. Performance evaluation</h2>
+<p><b>Method:</b> In <code>/tools/perf.html</code>, send 30 messages per condition, each with a 100-character body, at 500 ms intervals. Time the round trip (RTT) on the sender's clock. Use the same devices for each comparison and keep the echo phone near the access point during the distance test. Phones and hotspot: <span class="fill">record during the test</span>.</p>
+<p><b>Results pending.</b> Use the team phone captures in <code>docs/performance/raw/</code> to report successful samples, losses and RTT statistics.</p>
+<h3>Experimental controls</h3>
+<ul>
+  <li><b>Protocol comparison.</b> Use the same sender and echo phone at about 1 m from the hotspot. Keep all four phones connected and switch from WebSocket to HTTP long-polling between runs.</li>
+  <li><b>Distance comparison.</b> Use WebSocket and move only the sender phone. Record the far distance and the number of walls between the phone and the hotspot.</li>
+  <li><b>Group comparison.</b> Use WebSocket with four phones about 1 m from the hotspot. Wait for one echo for a direct message and three distinct echoes for a group message. Group RTT ends at the last echo.</li>
+</ul>
+
+<table>
+  <tr><th>Metric</th><th>Setup</th><th>Planned samples</th><th>Mean RTT (ms)</th><th>Median</th><th>95th pct</th><th>Min / Max</th></tr>
+  <tr><td rowspan="2">1. Protocol A vs B</td><td>A: WebSocket, 1 m</td><td class="num">30</td><td class="num fill">TO FILL</td><td class="num fill"></td><td class="num fill"></td><td class="num fill"></td></tr>
+  <tr><td>B: HTTP long-polling, 1 m</td><td class="num">30</td><td class="num fill">TO FILL</td><td class="num fill"></td><td class="num fill"></td><td class="num fill"></td></tr>
+  <tr><td rowspan="2">2. Distance from AP</td><td>Near: 1 m (Protocol A)</td><td class="num">30</td><td class="num fill">TO FILL</td><td class="num fill"></td><td class="num fill"></td><td class="num fill"></td></tr>
+  <tr><td>Far: __ m, __ walls</td><td class="num">30</td><td class="num fill">TO FILL</td><td class="num fill"></td><td class="num fill"></td><td class="num fill"></td></tr>
+  <tr><td rowspan="2">3. Group vs one-to-one</td><td>One-to-one (1 receipt)</td><td class="num">30</td><td class="num fill">TO FILL</td><td class="num fill"></td><td class="num fill"></td><td class="num fill"></td></tr>
+  <tr><td>Group of 4 (last of 3 receipts)</td><td class="num">30</td><td class="num fill">TO FILL</td><td class="num fill"></td><td class="num fill"></td><td class="num fill"></td></tr>
+</table>
+<ul>
+  <li><b>Metric 1.</b> Compare mean and tail RTT to assess the cost of separate HTTP requests and reopening the held poll.</li>
+  <li><b>Metric 2.</b> Compare mean and spread as distance increases. Increased Wi-Fi retransmissions are one possible explanation for higher latency.</li>
+  <li><b>Metric 3.</b> Compare direct RTT with slowest-member RTT. Explain how sending to three receivers and waiting for all three echoes changes what is timed.</li>
+</ul>
+
+</body>
+</html>
