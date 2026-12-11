@@ -1,36 +1,41 @@
 # Metric 2 — Network conditions: near vs far from the access point
 
-Owner: Student 3 (runs the experiment). Tool: `/tools/perf.html` (Student 2). Steps: `docs/performance/README.md`, "Metric 2".
+Owner: Student 3 (runs the experiment).
+Tool: `/tools/perf.html` (Student 2).
+Steps: `docs/performance/README.md`, Metric 2.
 
 ## Question
 
-How does the sender's distance from the hotspot (signal strength) change message round-trip time and its variability?
+How does the sender's distance from the access point change message round-trip time and its variability?
 
-## Setup (state all of this in the PDF)
+## Setup
 
 | Parameter | Value |
 | --- | --- |
 | Protocol | A (WebSocket), `npm run start:ws` |
-| Access point | ______ (phone hotspot model / router) |
-| Echo phone | ______, about 1 m from the access point, not moved |
-| Sender phone | ______; **near** = about 1 m, line of sight; **far** = ______ m, ______ walls |
-| Message size / samples / interval | 100 characters / 30 per position / 500 ms |
-| What is timed | RTT on the sender's clock (send → receipt from the echo phone); one-way ≈ RTT / 2 |
+| Access point | Vodafone DSL router |
+| Echo phone | iPhone 13 Pro Max, about 1 m from the access point, not moved |
+| Sender phone | iPhone 14 |
+| Near position | 1 m, line of sight |
+| Far position | 12 m, 3 walls |
+| Message size | 100 characters |
+| Messages sent | 30 per position |
+| Interval | 500 ms |
+| What is timed | RTT on the sender's clock (send to receipt from the echo phone); estimated one-way latency = RTT / 2 |
 
-## Results (from the CSV files, never typed by hand)
+## Results
 
-Run: `node tests/perf/summarize.js docs/performance/raw/near-*.csv docs/performance/raw/far-*.csv --out=docs/performance/metric2 --title="Distance from the access point"` and paste the table from `metric2.md`.
+| Run | Protocol | Size (chars) | Samples | Lost | Mean RTT (ms) | Std dev | Median | 95th pct | Min | Max | ≈ One-way (ms) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| near-1m | A (WebSocket) | 100 | 30 | 0 | 37.1 | 15.4 | 35.0 | 81.0 | 20.0 | 89.0 | 18.5 |
+| Far-12m | A (WebSocket) | 100 | 19 | 11 | 99.5 | 48.3 | 114.0 | 171.0 | 34.0 | 171.0 | 49.7 |
 
-| Position | Samples | Lost | Mean RTT (ms) | Median | 95th pct | Min / Max |
-| --- | --- | --- | --- | --- | --- | --- |
-| Near (1 m) | 30 | | | | | |
-| Far (__ m, __ walls) | 30 | | | | | |
+Chart: [Distance from the access point](metric2.svg).
 
-Chart: `metric2.svg`.
+## Explanation
 
-## Explanation (2–3 bullets once you have the numbers)
+- Increasing the sender's distance from 1 m to 12 m increased the mean RTT from 37.1 ms to 99.5 ms, approximately 2.68 times the near-position latency.
 
-Points to check against the data:
+- The standard deviation increased from 15.4 ms to 48.3 ms, while the 95th percentile increased from 81.0 ms to 171.0 ms, indicating less consistent performance at the far position.
 
-- A weaker signal makes the Wi-Fi link use a lower data rate and lose more frames; each lost frame is retransmitted at the link layer, and TCP retransmits what is still missing. Both add delay.
-- Expect a higher mean and especially a wider spread (95th percentile, max) far away. If the difference is small, say so: short messages need little bandwidth, so latency changes less than throughput would.
+- The near test recorded no message loss, while the far test recorded 11 unanswered messages out of 30 (36.7%). Increased distance and physical obstacles can weaken the Wi-Fi signal, causing retransmissions, increased latency and possible connection interruptions. RTT statistics include only successful responses.
