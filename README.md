@@ -11,10 +11,11 @@ A real-time chat app for the CSEN 503 (Computer Networks) Winter 2026 project. O
 
 | Member | Part | Main folders |
 | --- | --- | --- |
-| Student 1: ______ | Server core, Protocol A | `server/src/core/`, `server/src/protocols/` (envelope, ws), `server/src/http/` |
-| Student 2: ______ | Protocol B, reliability, testing tools | `server/src/delivery/`, `server/src/protocols/httpProtocol.js`, `client/tools/`, `tests/` |
-| Student 3: ______ | Web app, live metrics dashboard | `client/` (app), `server/src/metrics/` |
-| Student 4: ______ | Registration + storage, group chat, design document | `server/src/db/`, `server/src/features/`, `client/js/account.js`, `client/js/groups.js` |
+| Student 1: Mahmoud Sweillem | Server core, Protocol A | `server/src/core/`, `server/src/protocols/` (envelope, ws), `server/src/http/` |
+| Student 2: Ahmed Mostafa | Protocol B, reliability, testing tools | `server/src/delivery/`, `server/src/protocols/httpProtocol.js`, `client/tools/`, `tests/` |
+| Student 3: Mohamed Omar | Web app, live metrics dashboard | `client/` (app), `server/src/metrics/` |
+| Student 4: Mostafa Mohamed | Registration + storage, group chat, design document | `server/src/db/`, `server/src/features/`, `client/js/account.js`, `client/js/groups.js` |
+
 
 ## Requirements
 
