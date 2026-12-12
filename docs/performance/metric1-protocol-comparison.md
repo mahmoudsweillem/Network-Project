@@ -10,7 +10,7 @@ How much lower is message latency with a persistent WebSocket connection than wi
 
 | Parameter | Value |
 | --- | --- |
-| Server | Laptop: Intel Core i5-12500H, 16 GB RAM / Windows 11 Home 25H2, Node.js v26.14.0 | (CPU / OS), 
+| Server | Laptop: Intel Core i5-12500H, 16 GB RAM / Windows 11 Home 25H2, Node.js v26.14.0 | , 
 | Network | Home Wi-Fi router, 802.11n (Wi-Fi 4), 2.4 GHz, WPA2; laptop signal 97% ; both phones about 1 m from the access point |
 | Clients | 2 phones: iPhone 12 (sender, perf_a) and iPhone 6, iOS 12.5.7 (echo, perf_b); browser: Safari |
 | Protocols | A = `npm run start:ws`, B = `npm run start:http` (server restarted between runs, phones not moved) |
