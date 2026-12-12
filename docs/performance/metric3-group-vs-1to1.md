@@ -1,43 +1,34 @@
 # Metric 3 — Additional-feature comparison: group message vs one-to-one
 
-Owner: Student 4 (runs the experiment). Tool: `/tools/perf.html` (Student 2). Steps: `docs/performance/README.md`, "Metric 3".
+Mostafa Mohamed (Student 4) ran the experiment on 12 December 2026 using the team's [performance tool](../../client/tools/perf.html).
 
 ## Question
 
-How much longer does a group message take to reach **every** member (fan-out to 3 recipients) than a one-to-one message takes to reach one recipient?
+How does round-trip time (RTT) change when the sender waits for all three group recipients to reply compared with waiting for one direct recipient?
 
-## Setup (state all of this in the PDF)
+## Setup
 
 | Parameter | Value |
 | --- | --- |
 | Protocol | A (WebSocket) |
-| Users | perf_a (sender); perf_b, perf_c, perf_d (Echo), all registered |
-| Group | "perf" with all four users, created in the chat app; its id is shown in the group header |
-| Phones | ______ (models), all about 1 m from the access point |
+| Sender | Lenovo Legion (`perf_a`) in both runs |
+| Echo clients | iPhone 16 (`perf_b`), iPhone 17 (`perf_c`), Samsung Galaxy A32 (`perf_d`) |
+| Server and network | Separate Windows laptop hosting the server. All four clients used the same Wi-Fi, about 1 m from the router. |
+| Group | `perf` (`g-2f1462e55e`), with the sender and all three Echo clients |
 | Message size / samples / interval | 100 characters / 30 per run / 500 ms |
-| One-to-one run | label `1to1`, target user perf_b, receipts per message = 1 |
-| Group run | label `group4`, target group `<id>`, receipts per message = 3 (time until the **last** member's receipt) |
+| One-to-one run (`1to1`) | Send to `perf_b` and time until its reply. |
+| Group run (`groupof4`) | Send to `perf` and time until the last of the three distinct replies. |
 
-## Results (from the CSV files, never typed by hand)
+## Results
 
-From the repo root, substitute the two CSV paths the performance page reports. This works in PowerShell and Git Bash.
+The sender measured elapsed time on its own clock. The generated [results table](metric3.md) and [chart](metric3.svg) use the saved per-message CSVs. Reproduce them from the repository root with:
 
 ```sh
-node tests/perf/summarize.js "docs/performance/raw/1to1-YYYYMMDD-HHMMSS.csv" "docs/performance/raw/group4-YYYYMMDD-HHMMSS.csv" "--out=docs/performance/metric3" "--title=Group (4 members) vs one-to-one"
+node tests/perf/summarize.js "docs/performance/raw/1to1-20261212-230156.csv" "docs/performance/raw/groupof4-20261212-230408.csv" "--out=docs/performance/metric3" "--title=Group (4 members) vs one-to-one"
 ```
 
-Use the generated `metric3.md` table to record completed samples and losses. A sample is complete when the sender receives its expected number of receipts.
+## Explanation
 
-| Run | Samples | Lost | Mean RTT to last receipt (ms) | Median | 95th pct | Min / Max |
-| --- | --- | --- | --- | --- | --- | --- |
-| One-to-one | Pending | | | | | |
-| Group of 4 (3 receipts) | Pending | | | | | |
-
-Chart: `metric3.svg`.
-
-## Explanation (2–3 bullets once you have the numbers)
-
-Points to check against the data:
-
-- Compare the mean and 95th-percentile RTT in milliseconds and report how many samples were lost in each condition.
-- A group message is stored once and sent to three receivers. Group RTT waits for the slowest receipt, so the comparison includes receiver and Wi-Fi effects as well as server fan-out.
+- All 30 messages completed in each run, with zero lost. The mean RTT was 305.4 ms for one-to-one and 5,269.6 ms for the group. The 95th percentile was 712.5 ms and 11,775.5 ms, respectively.
+- The first group reply arrived after 209.0 ms on average. The server stores each group message once and sends it to three devices. Waiting for the last reply accounts for most of the group completion time in this run. The CSV records the first and last reply times, so it cannot identify which device was slowest.
+- Five group samples took over 10 seconds and still received all three replies. The tool's 10-second countdown starts after the sending burst, so early samples can take longer than 10 seconds and count as complete.
