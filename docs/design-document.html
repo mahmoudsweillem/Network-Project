@@ -117,13 +117,13 @@
 </ul>
 
 <h2 id="performance">8. Performance evaluation</h2>
-<p><b>Method:</b> In <code>/tools/perf.html</code>, send 30 messages per condition, each with a 100-character body, at 500 ms intervals. Time the round trip (RTT) on the sender's clock. Use the same devices for each comparison and keep the echo phone near the access point during the distance test. Phones and hotspot: Metric 1: laptop Core i5-12500H / Windows 11, home Wi-Fi 802.11n (2.4 GHz) router, iPhone 12 (sender) and iPhone 6 (echo). Metric 2: Vodafone DSL router, iPhone 14 (sender) and iPhone 13 Pro Max (echo). Metric 3: one Windows laptop running the server and four browser tabs over localhost (no Wi-Fi).</p>
+<p><b>Method:</b> In <code>/tools/perf.html</code>, send 30 messages per condition, each with a 100-character body, at 500 ms intervals. Time the round trip (RTT) on the sender's clock. Use the same devices for each comparison and keep the echo phone near the access point during the distance test. Phones and hotspot: Metric 1: laptop Core i5-12500H / Windows 11, home Wi-Fi 802.11n (2.4 GHz) router, iPhone 12 (sender) and iPhone 6 (echo). Metric 2: Vodafone DSL router, iPhone 14 (sender) and iPhone 13 Pro Max (echo). Metric 3: Lenovo Legion (sender), iPhone 16, iPhone 17 and Samsung Galaxy A32 (echo), a Windows laptop as server, same Wi-Fi about 1 m from the router.</p>
 <p><b>Results.</b> RTT statistics use only answered messages; raw captures are in <code>docs/performance/raw/</code>.</p>
 <h3>Experimental controls</h3>
 <ul>
   <li><b>Protocol comparison.</b> Use the same sender and echo phone at about 1 m from the hotspot. Keep both phones in place and restart the server from WebSocket to HTTP long-polling between runs.</li>
   <li><b>Distance comparison.</b> Use WebSocket and move only the sender phone. Record the far distance and the number of walls between the phone and the hotspot.</li>
-  <li><b>Group comparison.</b> Use WebSocket with four registered users (perf_a sends; perf_b, perf_c, perf_d echo), all on one laptop over localhost. Wait for one echo for a direct message and three distinct echoes for a group message. Group RTT ends at the last echo.</li>
+  <li><b>Group comparison.</b> Use WebSocket with four registered users on four devices about 1 m from the router (perf_a sends; perf_b, perf_c, perf_d echo). Wait for one echo for a direct message and three distinct echoes for a group message. Group RTT ends at the last echo.</li>
 </ul>
 
 <table>
@@ -132,13 +132,13 @@
   <tr><td>B: HTTP long-polling, 1 m</td><td class="num">30</td><td class="num">180.4</td><td class="num">180.0</td><td class="num">265.0</td><td class="num">51.0 / 321.0</td></tr>
   <tr><td rowspan="2">2. Distance from AP</td><td>Near: 1 m (Protocol A)</td><td class="num">30</td><td class="num">37.1</td><td class="num">35.0</td><td class="num">81.0</td><td class="num">20.0 / 89.0</td></tr>
   <tr><td>Far: 12 m, 3 walls</td><td class="num">19 (11 lost)</td><td class="num">99.5</td><td class="num">114.0</td><td class="num">171.0</td><td class="num">34.0 / 171.0</td></tr>
-  <tr><td rowspan="2">3. Group vs one-to-one</td><td>One-to-one (1 receipt)</td><td class="num">30</td><td class="num">16.6</td><td class="num">12.6</td><td class="num">42.1</td><td class="num">4.4 / 139.2</td></tr>
-  <tr><td>Group of 4 (last of 3 receipts)</td><td class="num">30</td><td class="num">16.9</td><td class="num">18.2</td><td class="num">21.0</td><td class="num">7.6 / 28.3</td></tr>
+  <tr><td rowspan="2">3. Group vs one-to-one</td><td>One-to-one (1 receipt)</td><td class="num">30</td><td class="num">305.4</td><td class="num">211.0</td><td class="num">712.5</td><td class="num">109.5 / 844.1</td></tr>
+  <tr><td>Group of 4 (last of 3 receipts)</td><td class="num">30</td><td class="num">5269.6</td><td class="num">4774.4</td><td class="num">11775.5</td><td class="num">178.0 / 12273.2</td></tr>
 </table>
 <ul>
   <li><b>Metric 1.</b> No clear winner: B's mean RTT was 15 ms lower than A's (180.4 vs 195.6 ms), but both runs ranged from tens of ms to over 300 ms, so the difference is within the noise; Wi-Fi power saving on the phones outweighs the protocol overhead.</li>
   <li><b>Metric 2.</b> At 12 m and 3 walls the mean RTT rose from 37.1 to 99.5 ms (about 2.7 times), the 95th percentile from 81 to 171 ms, and 11 of 30 messages (36.7%) got no reply; a weaker signal causes Wi-Fi retransmissions.</li>
-  <li><b>Metric 3.</b> Group and direct messages cost almost the same (mean 16.9 vs 16.6 ms; all 30 of 30 answered in both). The group timer stops at the slowest of three echoes, yet its 95th percentile was lower (21.0 vs 42.1 ms) because the direct run had one 139.2 ms outlier. This run was on localhost, so it shows server fan-out cost only, not Wi-Fi effects.</li>
+  <li><b>Metric 3.</b> Group completion averaged 5,269.6 ms against 305.4 ms for direct messages (about 17 times), yet the first group reply averaged only 209.0 ms, so the delay is the wait for the slowest of the three replies. In 25 of 30 group samples the last reply arrived at the same instant, 12.3 s after the run began, which points to a slow echo device delivering a backlog in one burst; all 30 messages still completed and none was lost. The CSV cannot show which phone replied last, and this is one pair of runs.</li>
 </ul>
 
 </body>
